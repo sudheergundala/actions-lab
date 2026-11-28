@@ -32,6 +32,12 @@ jobs:
              echo "Unexpected the secret is visible"
           fi
 
+      - name: Can a job outside production see the deploy role ARN?
+        env:
+          DEPLOY_ROLE: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+        run: echo "Deploy role ARN from outside production:'${DEPLOY_ROLE:-<empty>}' "
+
+
 
   deploy-production:
     needs: build
@@ -39,6 +45,9 @@ jobs:
     environment:
       name: production
       url: https://examples.com/actions-lab
+    permissions:
+      contents: read
+      id-token: write
     concurrency:
       group: deploy-production
       cancel-in-progress: false
@@ -53,3 +62,14 @@ jobs:
           echo "Deploying version $VERSION"
           echo "The key is : $DEPLOY_API_KEY"
           echo "Key length : ${#DEPLOY_API_KEY}"
+
+      - name: Assume the production deploy role with OIDC
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: us-east-1
+          role-session-name: actions-lab-deploy-${{ github.run_id }}
+          retry-max-attempts: 3
+
+      - name: Who am I in production?
+        run: aws sts get-caller-identity
